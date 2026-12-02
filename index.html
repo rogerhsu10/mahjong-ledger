@@ -1,0 +1,989 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="台灣十六張麻將記帳：分將記錄胡牌、放槍、自摸與台數，自動算輸贏、稱號與戰報，免登入、免安裝。">
+<meta name="theme-color" content="#0f5a40">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="麻將記帳">
+<meta property="og:title" content="麻將記帳本">
+<meta property="og:description" content="分將記錄胡牌、放槍、自摸與台數，自動算輸贏與戰報。">
+<meta property="og:image" content="https://rogerhsu10.github.io/mahjong-ledger/icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>html,body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}img{max-width:100%}</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<title>麻將記帳本</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a green felt "table" band holds the title tiles and the four players' score tiles; actions, stats, reports sit below on a quiet surface; recording a hand happens in a bottom sheet of tile-shaped choices */
+:root{
+  --bg:#edf1ee; --surface:#ffffff; --sunk:#f3f6f3; --fg:#15221c; --muted:#5b6b62; --line:#d6dfd9;
+  --felt-1:#167353; --felt-2:#0b3f2d; --on-felt:#f6f1e2; --on-felt-muted:#b9d3c6; --felt-line:rgba(255,255,255,.16);
+  --tile-face:#fdfaf1; --tile-face-2:#efe7d2; --tile-back:#1d7a58; --tile-back-dark:#0f5039; --tile-ink:#1b231f; --tile-muted:#6b6a5e;
+  --tile-win:#0b6b42; --tile-lose:#b3242b;
+  --lacquer:#a9232b; --lacquer-ink:#fff6e6; --jade:#11704a; --jade-ink:#ffffff; --gold:#b8861b; --gold-soft:#f7ebcb; --gold-ink:#6e4e08;
+  --win:#0b7449; --lose:#b3332b; --lose-soft:#f8e3e0;
+  --scrim:rgba(8,22,16,.55);
+  --f-body:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-glyph:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --f-num:"Space Grotesk","Noto Sans TC",-apple-system,system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c1411; --surface:#141e19; --sunk:#101915; --fg:#e7eee9; --muted:#97a79e; --line:#26342d;
+  --felt-1:#0f5a40; --felt-2:#062a1e; --on-felt-muted:#9cbfae;
+  --tile-face:#efe8d4; --tile-face-2:#dcd2b8;
+  --lacquer:#c43a3f; --jade:#3db487; --jade-ink:#05130d; --gold-soft:#3a2f14; --gold-ink:#f0cf7d;
+  --win:#55c996; --lose:#f08174; --lose-soft:#3a1f1c; --scrim:rgba(0,0,0,.65); color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0c1411; --surface:#141e19; --sunk:#101915; --fg:#e7eee9; --muted:#97a79e; --line:#26342d;
+  --felt-1:#0f5a40; --felt-2:#062a1e; --on-felt-muted:#9cbfae;
+  --tile-face:#efe8d4; --tile-face-2:#dcd2b8;
+  --lacquer:#c43a3f; --jade:#3db487; --jade-ink:#05130d; --gold-soft:#3a2f14; --gold-ink:#f0cf7d;
+  --win:#55c996; --lose:#f08174; --lose-soft:#3a1f1c; --scrim:rgba(0,0,0,.65); color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55}
+button,input{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.wrap{max-width:600px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{margin:0}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+
+/* ---- felt table band ---- */
+.felt{
+  margin-top:calc(-1 * env(safe-area-inset-top,0px));
+  padding-top:calc(env(safe-area-inset-top,0px) + 20px);
+  padding-bottom:26px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.018) 0 2px, transparent 2px 5px),
+    radial-gradient(120% 90% at 50% 0%, var(--felt-1), var(--felt-2));
+  color:var(--on-felt);
+  border-bottom:6px solid #5a3a1e;
+  box-shadow:inset 0 -10px 18px rgba(0,0,0,.25);
+}
+.felt .wrap{display:flex;flex-direction:column;gap:16px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:24px}
+.back{color:var(--on-felt-muted);text-decoration:none;font-size:.9rem;display:inline-flex;align-items:center;gap:4px}
+.back:hover{color:var(--on-felt)}
+.topbar .switch-view{border:1px solid var(--felt-line);background:rgba(0,0,0,.2);color:var(--on-felt);border-radius:999px;padding:4px 12px;font-size:.84rem;cursor:pointer}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-tiles{display:flex;gap:5px;flex:none}
+.brand h1{font-family:var(--f-glyph);font-weight:900;font-size:1.6rem;letter-spacing:.08em;text-wrap:balance}
+.brand p{margin:2px 0 0;color:var(--on-felt-muted);font-size:.86rem}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+.meta span{border:1px solid var(--felt-line);background:rgba(0,0,0,.18);border-radius:999px;padding:4px 11px;font-size:.84rem;color:var(--on-felt)}
+.meta b{font-family:var(--f-num);font-weight:700}
+.meta .hl{background:var(--gold);border-color:var(--gold);color:#fff8e6;font-weight:700}
+
+/* ---- mahjong tile primitive ---- */
+.mj{
+  --w:30px; width:var(--w); height:calc(var(--w) * 1.36);
+  display:inline-grid;place-items:center;flex:none;
+  background:linear-gradient(160deg,var(--tile-face) 55%,var(--tile-face-2));
+  border-radius:calc(var(--w) * .16);
+  box-shadow:0 calc(var(--w) * .14) 0 var(--tile-back),0 calc(var(--w) * .14 + 1px) 0 var(--tile-back-dark),0 calc(var(--w) * .2) 8px rgba(0,0,0,.3),inset 0 0 0 1px rgba(0,0,0,.06);
+  font-family:var(--f-glyph);font-weight:900;font-size:calc(var(--w) * .68);line-height:1;color:var(--tile-ink);
+  margin-bottom:calc(var(--w) * .14);
+}
+.mj.zhong{color:#c4232b}
+.mj.fa{color:#0f7044}
+.mj.bai::after{content:"";width:58%;height:66%;border:calc(var(--w) * .08) solid #2a59a8;border-radius:3px}
+.mj.wind{color:#1f3d7a}
+.mj.small{--w:24px;box-shadow:0 2px 0 var(--tile-back),inset 0 0 0 1px rgba(0,0,0,.1);margin-bottom:2px}
+.mj.numt{font-family:var(--f-num);font-weight:700;font-size:13px}
+
+/* ---- scoreboard tiles on the felt ---- */
+.board{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px}
+.ptile{
+  position:relative;min-width:0;color:var(--tile-ink);
+  background:linear-gradient(165deg,var(--tile-face) 60%,var(--tile-face-2));
+  border-radius:14px;padding:12px 12px 10px;
+  box-shadow:0 7px 0 var(--tile-back),0 8px 0 var(--tile-back-dark),0 12px 18px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.05);
+  display:flex;flex-direction:column;gap:6px;margin-bottom:8px;
+}
+.ptile.dealer{box-shadow:0 0 0 2px var(--gold) inset,0 7px 0 var(--tile-back),0 8px 0 var(--tile-back-dark),0 12px 18px rgba(0,0,0,.35)}
+.ptile-top{display:flex;align-items:center;gap:8px;min-width:0}
+.ptile .mj{--w:22px;box-shadow:0 2px 0 var(--tile-back),inset 0 0 0 1px rgba(0,0,0,.12);margin-bottom:2px}
+.pn{font-weight:700;font-size:1.02rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.dealer-chip{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:3px;background:var(--gold);color:#fff8e6;font-family:var(--f-glyph);font-weight:900;font-size:.8rem;border-radius:999px;padding:2px 8px 2px 7px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+.dealer-chip small{font-family:var(--f-body);font-weight:700;font-size:.7rem}
+.pscore{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:700;font-size:1.8rem;line-height:1.1;letter-spacing:-.01em}
+.tpos{color:var(--tile-win)} .tneg{color:var(--tile-lose)}
+.pmini{font-size:.76rem;color:var(--tile-muted);display:flex;gap:8px;flex-wrap:wrap}
+.pmini b{font-family:var(--f-num);color:var(--tile-ink)}
+.stamps{display:flex;flex-wrap:wrap;gap:5px;min-height:22px}
+.stamp{
+  --c:#555; display:inline-flex;align-items:center;
+  font-family:var(--f-glyph);font-weight:900;font-size:.74rem;letter-spacing:.06em;line-height:1;
+  color:#fff9ec;background:var(--c);padding:4px 6px 4px 7px;border-radius:4px;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),inset 0 0 0 3px var(--c);
+  transform:rotate(-2deg);white-space:nowrap;
+}
+.stamp:nth-child(2n){transform:rotate(1.5deg)}
+.s-win{--c:#0f7044} .s-zimo{--c:#2a59a8} .s-deal{--c:#c4232b} .s-soy{--c:#6b4526} .s-rich{--c:#b8861b} .s-poor{--c:#5d6670} .s-streak{--c:#7a3a8c}
+.stamp.new{animation:stampIn .55s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes stampIn{0%{transform:scale(2.4) rotate(-14deg);opacity:0}100%{transform:scale(1) rotate(-2deg);opacity:1}}
+.ptile.just-won{animation:winPulse .9s ease-out}
+@keyframes winPulse{0%{transform:translateY(0)}30%{transform:translateY(-8px)}100%{transform:translateY(0)}}
+
+/* ---- body ---- */
+main.wrap{display:flex;flex-direction:column;gap:16px;padding-block:20px 56px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.label{font-size:1rem;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.label span{font-size:.8rem;color:var(--muted);font-weight:400}
+.hint{margin:0;color:var(--muted);font-size:.84rem}
+.note{margin:0;color:var(--muted);font-size:.82rem;text-align:center}
+.pos{color:var(--win)} .neg{color:var(--lose)}
+.banner{background:var(--gold-soft);color:var(--gold-ink);border:1px solid var(--gold);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-weight:500}
+
+/* home list */
+.glist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.gcard{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;text-decoration:none;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--sunk)}
+.gcard:hover{border-color:var(--jade)}
+.gcard .mj{--w:34px;font-family:var(--f-num);font-size:16px;font-weight:700}
+.gcard b{display:block}
+.gcard small{color:var(--muted);font-size:.8rem}
+.gscores{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.82rem;margin-top:4px}
+.gscores span{font-family:var(--f-num)}
+.gcard>div{min-width:0}
+.pill{font-size:.74rem;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap;align-self:start}
+.pill.playing{background:var(--jade);color:var(--jade-ink)}
+.pill.settled{background:var(--sunk);color:var(--muted);border:1px solid var(--line)}
+.felt .pill.settled{background:rgba(0,0,0,.25);color:var(--on-felt);border-color:var(--felt-line)}
+.empty{color:var(--muted);text-align:center;padding:18px 8px;margin:0;display:flex;flex-direction:column;gap:12px;align-items:center}
+
+/* setup */
+.names{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.name-field{display:flex;align-items:center;gap:10px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;min-width:0}
+.name-field input{border:0;background:transparent;padding:6px 2px;width:100%;min-width:0;font-size:1rem}
+.name-field input:focus{outline:none}
+.name-field:focus-within{border-color:var(--jade)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--sunk);border-radius:999px;padding:7px 14px;cursor:pointer;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.chip.txt{font-family:var(--f-body)}
+.chip.on{background:var(--jade);border-color:var(--jade);color:var(--jade-ink);font-weight:700}
+.custom{display:flex;gap:12px;flex-wrap:wrap}
+.custom label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.custom input{width:100px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);font-family:var(--f-num)}
+.example{margin:0;font-size:.88rem;color:var(--muted)}
+.example b{color:var(--fg);font-family:var(--f-num)}
+.switch{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.switch input{width:20px;height:20px;accent-color:var(--jade);margin:2px 0 0;flex:none}
+.err{margin:0;color:var(--lose);font-weight:500}
+
+/* buttons */
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:11px 16px;cursor:pointer;font-weight:500;text-decoration:none;text-align:center}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--lacquer);border-color:var(--lacquer);color:var(--lacquer-ink);font-weight:700;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2)}
+.btn.jade{background:var(--jade);border-color:var(--jade);color:var(--jade-ink);font-weight:700}
+.btn.big{padding:15px 16px;font-size:1.12rem;display:flex;align-items:center;justify-content:center;gap:10px}
+.btn.big .glyph{font-family:var(--f-glyph);font-weight:900;font-size:1.3rem;line-height:1}
+.btn.ghost{background:transparent}
+.btn.small{padding:7px 12px;font-size:.88rem;border-radius:10px}
+.btn.warn{background:transparent;color:var(--lose);border-color:transparent}
+.btn.armed{background:var(--lose-soft);border-color:var(--lose);color:var(--lose)}
+.actions{display:flex;flex-direction:column;gap:10px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* tabs, stats, log */
+.tabs{display:flex;gap:4px;background:var(--sunk);border-radius:10px;padding:4px}
+.tab{flex:1;border:0;background:transparent;padding:8px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:500}
+.tab.on{background:var(--surface);color:var(--fg);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:10px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.76rem;color:var(--muted);font-weight:500;letter-spacing:.06em}
+th:first-child,td:first-child{text-align:left}
+td{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+td.who{font-family:var(--f-body);font-weight:700}
+.rank{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;margin-right:6px;font-family:var(--f-num);font-size:.75rem;background:var(--sunk);color:var(--muted)}
+.rank.r1{background:var(--gold);color:#fff8e6}
+.legend{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;font-size:.84rem;color:var(--muted);border-top:1px dashed var(--line);padding-top:12px}
+.legend .stamp{justify-self:start}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.log li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.log li:last-child{border-bottom:0}
+.log b{font-weight:700;display:block}
+.log small{color:var(--muted);font-size:.8rem}
+.log .amt{font-family:var(--f-num);font-weight:700;color:var(--win)}
+.log .sep{display:block;padding:12px 0 4px;border-bottom:0;font-size:.8rem;color:var(--muted);font-weight:700;letter-spacing:.06em}
+.foot{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+
+/* report */
+.ranking{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ranking li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px;border-radius:12px;background:var(--sunk);border:1px solid var(--line)}
+.ranking li.first{background:var(--gold-soft);border-color:var(--gold)}
+.ranking .mj{--w:32px;font-family:var(--f-num);font-size:16px}
+.ranking .who b{font-size:1.05rem}
+.ranking .who small{display:block;color:var(--muted);font-size:.8rem;margin-top:4px}
+.ranking .who .stamps{margin-top:6px;min-height:0}
+.ranking .score{font-family:var(--f-num);font-weight:700;font-size:1.35rem}
+.jhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.jhead h3{font-family:var(--f-glyph);font-weight:900;font-size:1.1rem;letter-spacing:.04em}
+.jhead span{font-size:.82rem;color:var(--muted)}
+.jblock{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px dashed var(--line)}
+.jblock:first-of-type{border-top:0;padding-top:0}
+.share{display:flex;gap:8px}
+.share input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);font-family:var(--f-num);font-size:.85rem}
+
+/* ---- record sheet ---- */
+.sheet-wrap{position:fixed;inset:0;z-index:50}
+.backdrop{position:absolute;inset:0;background:var(--scrim)}
+.sheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:600px;max-height:92%;overflow-y:auto;background:var(--surface);border-radius:20px 20px 0 0;padding-top:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:20px;border-top:5px solid var(--felt-1)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sheet-head h2{font-size:1.2rem;font-family:var(--f-glyph);font-weight:900;letter-spacing:.04em}
+.icon-btn{border:0;background:var(--sunk);width:36px;height:36px;border-radius:50%;cursor:pointer}
+.step{display:flex;flex-direction:column;gap:10px;transition:opacity .15s}
+.step h3{font-size:.95rem;display:flex;align-items:center;gap:8px}
+.step h3 i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--felt-1);color:var(--on-felt);font-family:var(--f-num);font-size:.78rem}
+.step.dim{opacity:.4}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick{border:1px solid var(--line);background:var(--sunk);border-radius:12px;padding:12px 10px;cursor:pointer;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;overflow-wrap:anywhere;transition:transform .1s}
+.pick small{font-weight:400;font-size:.75rem;color:var(--muted)}
+.pick:disabled{cursor:not-allowed}
+.pick:not(:disabled):active{transform:scale(.97)}
+.pick.on{background:var(--jade);border-color:var(--jade);color:var(--jade-ink);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.pick.on small{color:inherit;opacity:.85}
+.pick.lose.on{background:var(--lacquer);border-color:var(--lacquer);color:var(--lacquer-ink)}
+.tai-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:10px 6px;padding-bottom:4px}
+.tai{
+  border:0;cursor:pointer;color:var(--tile-ink);border-radius:7px;padding:7px 0 5px;
+  background:linear-gradient(160deg,var(--tile-face) 55%,var(--tile-face-2));
+  box-shadow:0 4px 0 var(--tile-back),0 5px 0 var(--tile-back-dark),inset 0 0 0 1px rgba(0,0,0,.08);
+  display:flex;flex-direction:column;align-items:center;line-height:1.05;transition:transform .1s;
+}
+.tai b{font-family:var(--f-num);font-size:1.05rem}
+.tai small{font-family:var(--f-glyph);font-size:.62rem;color:var(--tile-muted)}
+.tai.on{transform:translateY(-4px);box-shadow:0 0 0 2px var(--lacquer) inset,0 8px 0 var(--tile-back),0 9px 0 var(--tile-back-dark)}
+.tai.on b{color:var(--tile-lose)}
+.tai-other{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+.tai-other input{width:110px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);font-family:var(--f-num)}
+.preview{background:var(--sunk);border:1px dashed var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.preview h3{font-size:.9rem}
+.preview ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.preview li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:.9rem}
+.preview li .calc{grid-column:1;color:var(--muted);font-size:.8rem;font-family:var(--f-num)}
+.preview li .calc em{font-style:normal;color:var(--gold);margin-left:6px;font-family:var(--f-body);font-weight:500}
+.preview li b{grid-row:1/3;grid-column:2;align-self:center;font-family:var(--f-num);font-size:1.05rem}
+.deltas{display:flex;flex-wrap:wrap;gap:6px 14px;border-top:1px dashed var(--line);padding-top:8px;font-size:.88rem;font-family:var(--f-num)}
+.sheet-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px;position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom,0px));background:var(--surface);padding-block:10px 0}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:.9rem;z-index:60;max-width:calc(100% - 32px);text-align:center}
+@media (max-width:380px){.pscore{font-size:1.5rem}.tai-grid{gap:8px 4px}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div id="app"></div>
+<div class="sheet-wrap" id="sheetWrap" hidden>
+  <div class="backdrop" data-act="close"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+const ART_URL = 'https://claude.ai/artifact/2nCpC4neXLofXf3nUC5K2h';
+const WINDS = ['東','南','西','北'];
+const WD = '日一二三四五六';
+const PRESETS = [[30,10],[50,20],[100,20],[100,50],[200,50],[300,50],[500,100]];
+const DEFAULT_NAMES = ['玩家一','玩家二','玩家三','玩家四'];
+const LOCAL_KEY = 'mj-ledger-v2', SETUP_KEY = 'mj-last-setup';
+const TITLE_DEFS = [
+  { key:'win',    label:'胡牌王',   cls:'s-win',    desc:'胡牌次數最多（含自摸）' },
+  { key:'zimo',   label:'自摸王',   cls:'s-zimo',   desc:'自摸次數最多' },
+  { key:'deal',   label:'放槍王',   cls:'s-deal',   desc:'放槍次數最多' },
+  { key:'rich',   label:'大贏家',   cls:'s-rich',   desc:'贏最多（打滿 3 局後出現）' },
+  { key:'poor',   label:'散財童子', cls:'s-poor',   desc:'輸最多（打滿 3 局後出現）' },
+  { key:'streak', label:'連莊王',   cls:'s-streak', desc:'正在連莊 2 次以上' },
+  { key:'soy',    label:'打醬油',   cls:'s-soy',    desc:'打滿 4 局，還沒胡也沒放槍' },
+];
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString('zh-TW');
+const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const tcls = n => n > 0 ? 'tpos' : n < 0 ? 'tneg' : '';
+const tile = (ch, extra = '') => `<span class="mj ${extra}" aria-hidden="true">${ch}</span>`;
+const rnd = () => Math.random().toString(36).slice(2, 6);
+const pad = n => String(n).padStart(2, '0');
+const fDate = ts => { const d = new Date(ts); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; };
+const fTime = ts => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fRange = (a, b) => b && new Date(a).toDateString() !== new Date(b).toDateString() ? `${fDate(a)} ${fTime(a)} – ${fDate(b)} ${fTime(b)}` : `${fTime(a)}${b ? ' – ' + fTime(b) : ''}`;
+
+/* ================= storage: shared db inside claude.ai, browser storage elsewhere ================= */
+let mode = 'loading';          // 'db' | 'local'
+let DB = null, canWrite = true, loadFailed = false;
+let games = {};                // id -> game
+let events = {};               // gameId -> sorted event list
+let unsubEvents = null, eventsFor = null, eventsLoaded = {};
+let localData = null;
+const queues = {};
+
+function sortEvents(list){ return list.sort((a,b) => (a.ts - b.ts) || (a.id < b.id ? -1 : 1)); }
+function readLocal(){ try { const d = JSON.parse(localStorage.getItem(LOCAL_KEY)); if (d && d.games) return d; } catch(e){} return { games:{}, events:{} }; }
+function persistLocal(){ try { localStorage.setItem(LOCAL_KEY, JSON.stringify(localData)); } catch(e){} syncLocal(); render(); }
+function syncLocal(){
+  games = {}; events = {};
+  Object.entries(localData.games).forEach(([id,b]) => { games[id] = { ...b, id }; eventsLoaded[id] = true; });
+  Object.entries(localData.events).forEach(([gid,m]) => { events[gid] = sortEvents(Object.entries(m).map(([id,b]) => ({ ...b, id }))); });
+}
+function startLocal(){ mode = 'local'; localData = readLocal(); syncLocal(); onRoute(); }
+
+function write(key, fn){
+  const p = (queues[key] || Promise.resolve()).catch(() => {}).then(fn);
+  queues[key] = p.catch(() => {});
+  return p.catch(err => {
+    const code = err && err.code;
+    if (code === 'invalid_argument'){ canWrite = false; toast('你沒有修改權限，目前是檢視模式'); render(); }
+    else if (code === 'quota_exceeded') toast('資料空間已滿，請先刪除一些舊牌局');
+    else toast('沒有存到，請檢查網路後再試一次');
+    throw err;
+  });
+}
+
+async function boot(){
+  render();
+  if (!window.claude || !window.claude.use){ startLocal(); return; }
+  const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+  if (!db){ startLocal(); toast('連不到共用資料，紀錄先存在這台裝置'); return; }
+  DB = db; mode = 'db';
+  if (user){ try { canWrite = (await user.can('data.write')) !== false; } catch(e){} }
+  const timer = setTimeout(() => { if (!gamesLoaded){ loadFailed = true; render(); } }, 10000);
+  let gamesLoaded = false;
+  DB.collection('games').onSnapshot(snap => {
+    const next = {};
+    snap.docs.forEach(d => { next[d.id] = { ...d.data(), id: d.id }; });
+    games = next;
+    if (!snap.metadata.fromCache){ gamesLoaded = true; loadFailed = false; clearTimeout(timer); }
+    if (!gamesBooted){ gamesBooted = true; onRoute(); } else if (!(route.view === 'setup')) render();
+  }, err => { clearTimeout(timer); loadFailed = true; render(); });
+}
+let gamesBooted = false;
+
+function watchEvents(gid){
+  if (mode !== 'db' || eventsFor === gid) return;
+  if (unsubEvents) unsubEvents();
+  eventsFor = gid;
+  unsubEvents = DB.collection(`games/${gid}/hands`).onSnapshot(snap => {
+    events[gid] = sortEvents(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+    eventsLoaded[gid] = true;
+    if (route.view === 'game' && route.id === gid) render();
+  }, () => { eventsLoaded[gid] = true; render(); });
+}
+
+/* ---- write operations ---- */
+function gameBody(g){ const b = { ...g }; delete b.id; return b; }
+async function createGame(body){
+  const id = Date.now().toString(36) + rnd();
+  if (mode === 'local'){ localData.games[id] = body; localData.events[id] = {}; persistLocal(); return id; }
+  await write('g' + id, () => DB.doc(`games/${id}`).set(body));
+  return id;
+}
+async function patchGame(gid, patch){
+  if (mode === 'local'){ Object.assign(localData.games[gid], patch); persistLocal(); return; }
+  await write('g' + gid, () => DB.doc(`games/${gid}`).update(patch));
+}
+async function addEvent(gid, payload, tsOverride){
+  const ts = tsOverride || Date.now(), id = 'h' + ts.toString(36) + rnd();
+  const ev = { w:null, l:null, tai:0, ...payload, ts, at: new Date(ts).toISOString() };
+  const after = sortEvents([...(events[gid] || []), { ...ev, id }]);
+  const summary = summarize(games[gid], after);
+  if (mode === 'local'){ (localData.events[gid] ||= {})[id] = ev; localData.games[gid].summary = summary; persistLocal(); return; }
+  await write('e' + id, () => DB.doc(`games/${gid}/hands/${id}`).set(ev));
+  await patchGame(gid, { summary });
+}
+async function removeEvent(gid, ev){
+  const after = (events[gid] || []).filter(e => e.id !== ev.id);
+  const summary = summarize(games[gid], after);
+  if (mode === 'local'){ delete localData.events[gid][ev.id]; localData.games[gid].summary = summary; persistLocal(); return; }
+  await write('e' + ev.id, () => DB.doc(`games/${gid}/hands/${ev.id}`).delete());
+  await patchGame(gid, { summary });
+}
+async function deleteGame(gid){
+  if (mode === 'local'){ delete localData.games[gid]; delete localData.events[gid]; persistLocal(); return; }
+  for (const ev of (events[gid] || [])) await write('e' + ev.id, () => DB.doc(`games/${gid}/hands/${ev.id}`).delete());
+  await write('g' + gid, () => DB.doc(`games/${gid}`).delete());
+}
+
+/* ================= game logic ================= */
+/* 放槍只有放槍者付；自摸三家都付。莊家有參與（胡或付）時加莊家台 + 連莊 2N 台 */
+function settleRaw(g, d, extra, w, l, tai){
+  const deltas = [0,0,0,0], lines = [];
+  const payers = l === null ? [0,1,2,3].filter(i => i !== w) : [l];
+  payers.forEach(p => {
+    const ex = (g.dealerOn && (p === d || w === d)) ? extra : 0;
+    const t = tai + ex, amt = g.base + t * g.tai;
+    deltas[p] -= amt; deltas[w] += amt;
+    lines.push({ p, t, extra: ex, amt });
+  });
+  return { deltas, lines };
+}
+
+/* 依時間重播所有事件，推算每局莊家、連莊、輸贏與每一將的範圍 */
+function replay(g, evs){
+  let jiang = 1, sd = g.startDealer || 0, passes = 0, streak = 0;
+  const jiangs = [{ no:1, startedAt:g.ts, startDealer:sd }], hands = [];
+  for (const ev of evs){
+    if (ev.type === 'jiang'){
+      jiang++; sd = ev.startDealer ?? sd; passes = 0; streak = 0;
+      jiangs.push({ no:jiang, startedAt:ev.ts, startDealer:sd }); continue;
+    }
+    const d = (sd + passes) % 4, extra = g.dealerOn ? 1 + 2 * streak : 0;
+    const h = { ...ev, jiang, dealer:d, streak, extra, passes, deltas:[0,0,0,0] };
+    if (ev.type === 'win') h.deltas = settleRaw(g, d, extra, ev.w, ev.l, ev.tai).deltas;
+    hands.push(h);
+    if (ev.type === 'draw' || ev.w === d) streak++; else { passes++; streak = 0; }
+  }
+  jiangs.forEach(j => {
+    const hs = hands.filter(h => h.jiang === j.no);
+    j.count = hs.length;
+    j.endedAt = hs.length ? hs[hs.length - 1].ts : null;
+  });
+  return { hands, jiangs, cur:{ jiang, startDealer:sd, passes, streak, dealer:(sd + passes) % 4, extra: g.dealerOn ? 1 + 2 * streak : 0 } };
+}
+
+function stats(hands){
+  const st = [0,1,2,3].map(() => ({ win:0, zimo:0, deal:0, beZimo:0, score:0 }));
+  hands.forEach(h => {
+    h.deltas.forEach((v,i) => st[i].score += v);
+    if (h.type !== 'win') return;
+    st[h.w].win++;
+    if (h.l === null){ st[h.w].zimo++; [0,1,2,3].forEach(i => { if (i !== h.w) st[i].beZimo++; }); }
+    else st[h.l].deal++;
+  });
+  return st;
+}
+function summarize(g, evs){
+  const R = replay(g, evs), st = stats(R.hands);
+  return { hands:R.hands.length, jiangs:R.jiangs.length, scores:st.map(s => s.score), updatedAt:Date.now() };
+}
+
+/* 動態稱號：同分並列都給；數值為 0 時不給 */
+function titles(st, n, live){
+  const out = [[],[],[],[]], def = k => TITLE_DEFS.find(t => t.key === k);
+  const king = (field, k, pick = Math.max, need = v => v > 0) => {
+    const vals = st.map(s => s[field]), best = pick(...vals);
+    if (need(best)) vals.forEach((v,i) => { if (v === best) out[i].push(def(k)); });
+  };
+  king('win','win'); king('zimo','zimo'); king('deal','deal');
+  if (n >= 3){ king('score','rich'); king('score','poor', Math.min, v => v < 0); }
+  if (live && live.streak >= 2) out[live.dealer].push(def('streak'));
+  if (n >= 4) st.forEach((s,i) => { if (s.win === 0 && s.deal === 0) out[i].push(def('soy')); });
+  return out;
+}
+
+/* ================= UI state & routing ================= */
+let route = { view:'home' };
+let draft = null, rec = null, armed = null, armTimer = null, justWon = null, scope = 'all', tab = 'stats', viewMode = 'live';
+const seenTitles = {};
+
+function parseHash(){
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'new') return { view:'setup' };
+  if (h.startsWith('g-')) return { view:'game', id:h.slice(2) };
+  if (h.startsWith('r-')) return { view:'shared', code:h.slice(2) };
+  return { view:'home' };
+}
+function go(h){ if (location.hash.slice(1) === h) onRoute(); else location.hash = h; }
+function onRoute(){
+  const prev = route.id;
+  route = parseHash();
+  if (route.view === 'game'){
+    if (prev !== route.id){ scope = 'all'; tab = 'stats'; viewMode = 'live'; }
+    watchEvents(route.id);
+  }
+  if (route.view === 'setup') draft = newDraft();
+  closeSheet(); disarm();
+  render(); window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', onRoute);
+
+function arm(key){ armed = key; clearTimeout(armTimer); armTimer = setTimeout(() => { armed = null; render(); }, 4000); render(); }
+function disarm(){ armed = null; clearTimeout(armTimer); }
+
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2400);
+}
+
+let wakeLock = null;
+async function keepAwake(){
+  try { if (route.view === 'game' && navigator.wakeLock && document.visibilityState === 'visible' && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch(e){}
+}
+document.addEventListener('visibilitychange', keepAwake);
+
+const brandTiles = () => `<div class="brand-tiles">${tile('中','zhong')}${tile('發','fa')}${tile('','bai')}</div>`;
+const felt = inner => `<header class="felt"><div class="wrap">${inner}</div></header>`;
+
+function render(){
+  if (mode === 'loading' || (mode === 'db' && !gamesBooted)) return renderLoading();
+  if (route.view === 'setup') return canWrite ? renderSetup() : renderHome();
+  if (route.view === 'game') return renderGameRoute();
+  if (route.view === 'shared') return renderShared();
+  renderHome();
+}
+
+/* ---------- share a report as a self-contained link (no server needed) ---------- */
+const b64u = bytes => { let s = ''; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64u = str => { const s = atob(str.replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function encodeGame(G){
+  const g = G.g;
+  const o = { v:1, p:g.players, b:g.base, t:g.tai, d:g.dealerOn ? 1 : 0, s:g.startDealer || 0, ts:g.ts, st:g.status === 'settled' ? 1 : 0, en:g.endedAt || 0,
+    h: G.evs.map(e => [e.type === 'win' ? (e.l === null ? 1 : 0) : e.type === 'draw' ? 2 : 3, e.w ?? -1, e.l ?? -1, e.tai || 0, Math.round((e.ts - g.ts) / 1000), e.startDealer ?? 0]) };
+  let bytes = new TextEncoder().encode(JSON.stringify(o)), tag = 'j';
+  if (window.CompressionStream){
+    try { bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); tag = 'z'; } catch(e){}
+  }
+  return tag + b64u(bytes);
+}
+async function decodeGame(code){
+  let bytes = unb64u(code.slice(1));
+  if (code[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  const o = JSON.parse(new TextDecoder().decode(bytes));
+  const g = { id:'shared', players:o.p.map(String), base:+o.b, tai:+o.t, dealerOn:!!o.d, startDealer:+o.s, ts:+o.ts, status:o.st ? 'settled' : 'playing', endedAt:o.en || null };
+  const evs = o.h.map((h,i) => {
+    const ts = g.ts + h[4] * 1000, id = 'x' + i;
+    if (h[0] === 2) return { id, ts, type:'draw', w:null, l:null, tai:0 };
+    if (h[0] === 3) return { id, ts, type:'jiang', startDealer:+h[5], w:null, l:null, tai:0 };
+    return { id, ts, type:'win', w:+h[1], l:h[0] === 1 ? null : +h[2], tai:+h[3] };
+  });
+  return { g, evs, ...replay(g, evs) };
+}
+const sharedCache = {};
+function renderShared(){
+  const code = route.code;
+  if (sharedCache[code] === undefined){
+    sharedCache[code] = null; renderLoading();
+    decodeGame(code).then(G => { sharedCache[code] = G; }, () => { sharedCache[code] = false; }).then(() => { if (route.view === 'shared' && route.code === code) render(); });
+    return;
+  }
+  if (sharedCache[code] === null) return renderLoading();
+  if (sharedCache[code] === false){
+    app.innerHTML = `${felt(`<div class="topbar"><a class="back" href="#">‹ 麻將記帳本</a></div><div class="brand">${brandTiles()}<div><h1>連結無法開啟</h1></div></div>`)}
+      <main class="wrap"><div class="card"><p class="empty">這個戰報連結不完整或已損壞，請請對方重新複製一次。</p></div></main>`;
+    return;
+  }
+  renderReport(sharedCache[code], true);
+}
+async function importShared(){
+  const G = sharedCache[route.code]; if (!G) return;
+  const { g, evs } = G;
+  const body = { players:g.players, base:g.base, tai:g.tai, dealerOn:g.dealerOn, startDealer:g.startDealer, ts:g.ts, createdAt:new Date(g.ts).toISOString(),
+    status:g.status, endedAt:g.endedAt, demo:false, summary:summarize(g, evs) };
+  const id = await createGame(body);
+  if (mode === 'local'){ evs.forEach(e => { const { id:_, ...b } = e; localData.events[id]['h' + e.ts.toString(36) + rnd()] = { ...b, at:new Date(e.ts).toISOString() }; }); persistLocal(); }
+  else for (const e of evs){ const { id:_, ...b } = e; await write('e', () => DB.doc(`games/${id}/hands/h${e.ts.toString(36)}${rnd()}`).set({ ...b, at:new Date(e.ts).toISOString() })); }
+  go('g-' + id); toast('已存到你的牌局紀錄');
+}
+async function saveImage(btn){
+  if (!window.html2canvas) return;
+  btn.disabled = true; const label = btn.textContent; btn.textContent = '產生圖片中…';
+  try {
+    const node = document.getElementById('reportCapture');
+    const canvas = await html2canvas(node, { scale: Math.min(2, window.devicePixelRatio || 1), backgroundColor: getComputedStyle(document.body).backgroundColor, useCORS:true,
+      ignoreElements: el => el.classList && el.classList.contains('no-capture') });
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    const file = new File([blob], '麻將戰報.png', { type:'image/png' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })){
+      try { await navigator.share({ files:[file], title:'麻將戰報' }); } catch(e){}
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '麻將戰報.png'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('已下載戰報圖片');
+    }
+  } catch(e){ toast('圖片產生失敗，可以改用手機截圖'); }
+  btn.disabled = false; btn.textContent = label;
+}
+
+function renderLoading(){
+  app.innerHTML = `${felt(`<div class="brand">${brandTiles()}<div><h1>麻將記帳本</h1><p>台灣十六張・自動算台、算錢、算戰績</p></div></div>`)}
+  <main class="wrap"><div class="card"><p class="empty">${loadFailed ? '暫時連不上牌局資料，請確認網路後重新整理頁面。' : '正在讀取牌局…'}</p></div></main>`;
+}
+
+/* ---------- home ---------- */
+function gameCard(g){
+  const s = g.summary || {}, sc = s.scores || [0,0,0,0], d = new Date(g.ts);
+  return `<li><a class="gcard" href="#g-${esc(g.id)}">
+    ${tile(d.getDate())}
+    <div><b>${fDate(g.ts)} ${fTime(g.ts)}${g.demo ? '・範例' : ''}</b>
+      <small>底 ${g.base} / 台 ${g.tai}・${s.jiangs || 1} 將・${s.hands || 0} 局${g.status === 'settled' && g.endedAt ? `・${fTime(g.endedAt)} 結算` : ''}</small>
+      <div class="gscores">${g.players.map((p,i) => `<span><span style="font-family:var(--f-body)">${esc(p)}</span> <span class="${cls(sc[i])}">${fmt(sc[i])}</span></span>`).join('')}</div></div>
+    <span class="pill ${g.status === 'settled' ? 'settled' : 'playing'}">${g.status === 'settled' ? '已結算' : '進行中'}</span></a></li>`;
+}
+function renderHome(){
+  const list = Object.values(games).sort((a,b) => b.ts - a.ts);
+  app.innerHTML = `${felt(`<div class="brand">${brandTiles()}<div><h1>麻將記帳本</h1><p>台灣十六張・自動算台、算錢、算戰績</p></div></div>`)}
+  <main class="wrap">
+    ${canWrite ? `<div class="actions"><a class="btn primary big" href="#new"><span class="glyph">開</span>開新牌局</a></div>`
+      : `<p class="banner">你目前是檢視模式：可以看每場戰報，但不能新增或修改紀錄。</p>`}
+    <section class="card">
+      <h2 class="label">牌局紀錄 <span>${list.length} 場，新的在上面</span></h2>
+      ${list.length ? `<ul class="glist">${list.map(gameCard).join('')}</ul>` : `
+      <div class="empty"><span>還沒有牌局。按「開新牌局」輸入四位玩家就能開始記帳。</span>
+        ${canWrite ? '<button class="btn small" data-act="demo">建立一場範例牌局（之後可刪除）</button>' : ''}</div>`}
+    </section>
+    <p class="note">${mode === 'db' ? '牌局存在這個頁面的共用資料裡，能打開這個頁面的人都看得到。' : '紀錄只存在這支手機的瀏覽器裡，不會上傳到任何伺服器。清除瀏覽器資料或換手機，紀錄就不會跟著過去。'}</p>
+  </main>`;
+}
+
+/* ---------- setup ---------- */
+function newDraft(){
+  let last = null; try { last = JSON.parse(localStorage.getItem(SETUP_KEY)); } catch(e){}
+  return { players: last?.players || ['','','',''], base: last?.base ?? 100, tai: last?.tai ?? 20, custom: !!last?.custom, dealerOn: last?.dealerOn ?? true, startDealer: 0 };
+}
+function exampleText(){ return `範例：胡 3 台 = ${draft.base} + 3 × ${draft.tai} = <b>${(draft.base + 3 * draft.tai).toLocaleString('zh-TW')}</b> 元`; }
+function dealerChips(){ return draft.players.map((p,i) => `<button class="chip txt ${draft.startDealer === i ? 'on' : ''}" data-act="startDealer" data-i="${i}">${esc(p.trim() || DEFAULT_NAMES[i])}</button>`).join(''); }
+function renderSetup(){
+  app.innerHTML = `${felt(`<div class="topbar"><a class="back" href="#">‹ 全部牌局</a></div>
+    <div class="brand">${brandTiles()}<div><h1>開新牌局</h1><p>${fDate(Date.now())} ${fTime(Date.now())}</p></div></div>`)}
+  <main class="wrap">
+    <section class="card">
+      <h2 class="label">入座 <span>照座位逆時針輸入，下一位就是你的下家</span></h2>
+      <div class="names">${[0,1,2,3].map(i => `
+        <label class="name-field">${tile(WINDS[i],'wind small')}
+        <input id="p${i}" class="pname" data-i="${i}" maxlength="8" autocomplete="off" placeholder="${DEFAULT_NAMES[i]}" value="${esc(draft.players[i])}"></label>`).join('')}
+      </div>
+    </section>
+    <section class="card">
+      <h2 class="label">底 / 台 <span>單位：元</span></h2>
+      <div class="chips">
+        ${PRESETS.map(([b,t]) => `<button class="chip ${!draft.custom && draft.base === b && draft.tai === t ? 'on' : ''}" data-act="preset" data-b="${b}" data-t="${t}">${b} / ${t}</button>`).join('')}
+        <button class="chip txt ${draft.custom ? 'on' : ''}" data-act="custom">其他</button>
+      </div>
+      <div class="custom" ${draft.custom ? '' : 'hidden'}>
+        <label>底 <input id="cb" type="number" inputmode="numeric" min="0" step="10" value="${draft.base}"></label>
+        <label>台 <input id="ct" type="number" inputmode="numeric" min="0" step="10" value="${draft.tai}"></label>
+      </div>
+      <p class="example" id="example">${exampleText()}</p>
+    </section>
+    <section class="card">
+      <h2 class="label">莊家</h2>
+      <label class="switch"><input type="checkbox" id="dealerOn" ${draft.dealerOn ? 'checked' : ''}>
+        <span>自動加莊家台與連莊台（連 N 拉 N：莊家 1 台，每連一次再加 2 台）</span></label>
+      <div><p class="hint" style="margin-bottom:8px">誰先當莊？</p><div class="chips" id="dealerChips">${dealerChips()}</div></div>
+    </section>
+    <p class="err" id="err" hidden></p>
+    <div class="actions"><button class="btn primary big" data-act="start"><span class="glyph">開</span>開始第 1 將</button></div>
+  </main>`;
+}
+async function startGame(){
+  const names = draft.players.map((p,i) => p.trim() || DEFAULT_NAMES[i]);
+  const err = $('#err');
+  if (new Set(names).size < 4){ err.textContent = '有玩家名字重複，請改成不同的名字。'; err.hidden = false; return; }
+  if (!(draft.base >= 0) || !(draft.tai >= 0) || draft.base + draft.tai === 0){ err.textContent = '底和台請填 0 以上的數字，而且不能都是 0。'; err.hidden = false; return; }
+  try { localStorage.setItem(SETUP_KEY, JSON.stringify({ ...draft, players: names })); } catch(e){}
+  const ts = Date.now();
+  const body = { players:names, base:draft.base, tai:draft.tai, dealerOn:draft.dealerOn, startDealer:draft.startDealer,
+    ts, createdAt:new Date(ts).toISOString(), status:'playing', endedAt:null, demo:false,
+    summary:{ hands:0, jiangs:1, scores:[0,0,0,0], updatedAt:ts } };
+  try { const id = await createGame(body); go('g-' + id); keepAwake(); } catch(e){}
+}
+
+async function createDemo(){
+  const start = Date.now() - 3 * 3600 * 1000;
+  const body = { players:['阿明','小華','阿珍','大雄'], base:100, tai:20, dealerOn:true, startDealer:0,
+    ts:start, createdAt:new Date(start).toISOString(), status:'playing', endedAt:null, demo:true,
+    summary:{ hands:0, jiangs:1, scores:[0,0,0,0], updatedAt:start } };
+  try {
+    const id = await createGame(body);
+    const plays = [[0,2,3],[0,null,2],[1,2,4],'draw',[1,0,1],[1,null,5],[3,2,2],[0,null,3],'jiang',[2,1,2],[2,null,4],[3,0,1],[0,3,2]];
+    let t = start;
+    for (const p of plays){
+      t += 9 * 60 * 1000;
+      if (p === 'draw') await addEvent(id, { type:'draw' }, t);
+      else if (p === 'jiang') await addEvent(id, { type:'jiang', startDealer:0 }, t);
+      else await addEvent(id, { type:'win', w:p[0], l:p[1], tai:p[2] }, t);
+    }
+    go('g-' + id); toast('已建立範例牌局，可以直接試著記一局');
+  } catch(e){}
+}
+
+/* ---------- game ---------- */
+function current(){
+  const g = games[route.id]; if (!g) return null;
+  const evs = events[g.id] || [];
+  return { g, evs, ...replay(g, evs) };
+}
+function renderGameRoute(){
+  const G = current();
+  if (!G){
+    app.innerHTML = `${felt(`<div class="topbar"><a class="back" href="#">‹ 全部牌局</a></div><div class="brand">${brandTiles()}<div><h1>找不到牌局</h1></div></div>`)}
+      <main class="wrap"><div class="card"><p class="empty">這場牌局不存在，可能已被刪除，或你沒有權限查看。</p></div></main>`;
+    return;
+  }
+  if (!eventsLoaded[G.g.id]){ renderLoading(); return; }
+  if (G.g.status === 'settled' || !canWrite || viewMode === 'report') renderReport(G); else renderLive(G);
+}
+
+function handText(h, P){
+  if (h.type === 'draw') return { glyph:'流', main:'流局', sub:`${esc(P[h.dealer])} 連莊`, amt:'' };
+  const involved = h.extra && (h.w === h.dealer || h.l === null || h.l === h.dealer);
+  const main = h.l === null ? `${esc(P[h.w])} 自摸` : `${esc(P[h.w])} 胡　<span style="color:var(--muted);font-weight:500">${esc(P[h.l])} 放槍</span>`;
+  const sub = `${h.tai} 台${involved ? `・莊家 ${esc(P[h.dealer])} 另計 ${h.extra} 台` : ''}`;
+  return { main, sub, amt: fmt(h.deltas[h.w]) };
+}
+function logList(hands, P, grouped){
+  if (!hands.length) return `<p class="empty">還沒有紀錄。打完一局後按「記一局」。</p>`;
+  let out = '', lastJ = null;
+  const list = grouped ? hands : [...hands].reverse();
+  list.forEach(h => {
+    if (grouped && h.jiang !== lastJ){ out += `<li class="sep">第 ${h.jiang} 將</li>`; lastJ = h.jiang; }
+    const t = handText(h, P), no = hands.filter(x => x.jiang === h.jiang).indexOf(h) + 1;
+    out += `<li>${tile(no, 'small numt')}<div><b>${t.main}</b><small>${fTime(h.ts)}・第 ${h.jiang} 將第 ${no} 局・${t.sub}</small></div><span class="amt">${t.amt}</span></li>`;
+  });
+  return `<ul class="log">${out}</ul>`;
+}
+function statsTable(st, P){
+  const order = [0,1,2,3].sort((a,b) => st[b].score - st[a].score);
+  return `<div class="tbl-wrap"><table>
+    <thead><tr><th>玩家</th><th>胡牌</th><th>自摸</th><th>放槍</th><th>被自摸</th><th>輸贏</th></tr></thead>
+    <tbody>${order.map((i,k) => `<tr>
+      <td class="who"><span class="rank ${k === 0 && st[i].score > 0 ? 'r1' : ''}">${k + 1}</span>${esc(P[i])}</td>
+      <td>${st[i].win}</td><td>${st[i].zimo}</td><td>${st[i].deal}</td><td>${st[i].beZimo}</td>
+      <td class="${cls(st[i].score)}"><b>${fmt(st[i].score)}</b></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function renderLive(G){
+  const { g, hands, jiangs, cur } = G, P = g.players, d = cur.dealer;
+  const st = stats(hands), stJ = stats(hands.filter(h => h.jiang === cur.jiang)), T = titles(st, hands.length, cur);
+  const curCount = hands.filter(h => h.jiang === cur.jiang).length;
+  const now = new Set(); T.forEach((list,i) => list.forEach(t => now.add(i + ':' + t.key)));
+  const prevSeen = seenTitles[g.id];
+  const fresh = prevSeen ? [...now].filter(k => !prevSeen.has(k)) : [];
+  seenTitles[g.id] = now;
+  const scoped = scope === 'all' ? hands : hands.filter(h => h.jiang === scope);
+  const circleDone = cur.passes >= 16;
+
+  app.innerHTML = `${felt(`
+    <div class="topbar"><a class="back" href="#">‹ 全部牌局</a><button class="switch-view" data-act="viewReport">看戰報</button></div>
+    <div class="brand">${brandTiles()}<div><h1>第 ${cur.jiang} 將</h1><p>${fDate(g.ts)} ${fTime(g.ts)} 開打${g.demo ? '・範例' : ''}</p></div></div>
+    <div class="meta"><span>底 <b>${g.base}</b> / 台 <b>${g.tai}</b></span><span class="hl">${circleDone ? '北風圈已打完' : `${WINDS[Math.floor(cur.passes / 4) % 4]}風圈・${WINDS[cur.passes % 4]}局`}</span><span>本將 <b>${curCount}</b> 局</span><span>全場 <b>${hands.length}</b> 局</span></div>
+    <section class="board" aria-label="目前輸贏">
+      ${P.map((p,i) => `
+      <div class="ptile ${i === d ? 'dealer' : ''} ${justWon === i ? 'just-won' : ''}">
+        <div class="ptile-top">${tile(WINDS[(i - d + 4) % 4],'wind')}<span class="pn">${esc(p)}</span>
+          ${i === d ? `<span class="dealer-chip">莊${cur.streak ? `<small>連${cur.streak}</small>` : ''}</span>` : ''}</div>
+        <div class="pscore ${tcls(st[i].score)}">${fmt(st[i].score)}</div>
+        <div class="stamps">${T[i].map(t => `<span class="stamp ${t.cls} ${fresh.includes(i + ':' + t.key) ? 'new' : ''}">${t.label}</span>`).join('')}</div>
+        <div class="pmini"><span>本將 <b class="${tcls(stJ[i].score)}">${fmt(stJ[i].score)}</b></span><span>胡 <b>${st[i].win}</b></span><span>摸 <b>${st[i].zimo}</b></span><span>槍 <b>${st[i].deal}</b></span></div>
+      </div>`).join('')}
+    </section>`)}
+  <main class="wrap">
+    ${circleDone ? `<div class="banner"><span>第 ${cur.jiang} 將已經打完北風北。</span><button class="btn small jade" data-act="newJiang">開始第 ${cur.jiang + 1} 將</button></div>` : ''}
+    <div class="actions">
+      <button class="btn primary big" data-act="open"><span class="glyph">胡</span>記一局</button>
+      <div class="row2">
+        <button class="btn" data-act="draw">流局（莊家連莊）</button>
+        <button class="btn" data-act="undo" ${G.evs.length ? '' : 'disabled'}>復原上一步</button>
+      </div>
+      <div class="row2">
+        <button class="btn" data-act="newJiang">開始第 ${cur.jiang + 1} 將</button>
+        <button class="btn ${armed === 'settle' ? 'armed' : ''}" data-act="settle">${armed === 'settle' ? '再按一次確認結算' : '結算這場'}</button>
+      </div>
+    </div>
+    <section class="card">
+      ${jiangs.length > 1 ? `<div class="chips"><button class="chip txt ${scope === 'all' ? 'on' : ''}" data-act="scope" data-s="all">全部</button>${jiangs.map(j => `<button class="chip txt ${scope === j.no ? 'on' : ''}" data-act="scope" data-s="${j.no}">第 ${j.no} 將</button>`).join('')}</div>` : ''}
+      <div class="tabs" role="tablist">
+        <button class="tab ${tab === 'stats' ? 'on' : ''}" role="tab" aria-selected="${tab === 'stats'}" data-act="tab" data-t="stats">戰績統計</button>
+        <button class="tab ${tab === 'log' ? 'on' : ''}" role="tab" aria-selected="${tab === 'log'}" data-act="tab" data-t="log">每局紀錄</button>
+      </div>
+      ${tab === 'stats' ? `${statsTable(stats(scoped), P)}
+        <div class="legend">${TITLE_DEFS.map(t => `<span class="stamp ${t.cls}">${t.label}</span><span>${t.desc}</span>`).join('')}</div>`
+        : logList(scoped, P, false)}
+    </section>
+  </main>`;
+
+  justWon = null;
+  if (fresh.length){
+    const msgs = fresh.slice(0, 2).map(k => { const [i, key] = k.split(':'); return `${P[i]} 拿下「${TITLE_DEFS.find(t => t.key === key).label}」`; });
+    setTimeout(() => toast(msgs.join('、')), 900);
+  }
+}
+
+/* ---------- report ---------- */
+function renderReport(G, shared = false){
+  const { g, hands, jiangs } = G, P = g.players, st = stats(hands), T = titles(st, hands.length, null);
+  const order = [0,1,2,3].sort((a,b) => st[b].score - st[a].score);
+  const endTs = g.status === 'settled' ? (g.endedAt || hands.at(-1)?.ts) : hands.at(-1)?.ts;
+  const link = mode === 'db' ? `${ART_URL}#g-${g.id}` : '';
+  const settled = g.status === 'settled';
+  app.innerHTML = `<div id="reportCapture">${felt(`
+    <div class="topbar no-capture"><a class="back" href="#">${shared ? '‹ 我也要用麻將記帳本' : '‹ 全部牌局'}</a>${!shared && !settled && canWrite ? '<button class="switch-view" data-act="viewLive">回到記錄</button>' : ''}</div>
+    <div class="brand">${brandTiles()}<div><h1>戰果報告</h1><p>${fDate(g.ts)}・${fRange(g.ts, endTs)}</p></div></div>
+    <div class="meta"><span>底 <b>${g.base}</b> / 台 <b>${g.tai}</b></span><span><b>${jiangs.length}</b> 將</span><span><b>${hands.length}</b> 局</span><span class="pill ${settled ? 'settled' : 'playing'}">${settled ? '已結算' : '進行中（尚未結算）'}</span></div>`)}
+  <main class="wrap">
+    <section class="card">
+      <h2 class="label">總結 <span>全部 ${jiangs.length} 將合計</span></h2>
+      <ol class="ranking">${order.map((i,k) => `
+        <li class="${k === 0 && st[i].score > 0 ? 'first' : ''}">${tile(k + 1)}
+          <div class="who"><b>${esc(P[i])}</b>
+            <small>胡 ${st[i].win}・自摸 ${st[i].zimo}・放槍 ${st[i].deal}・被自摸 ${st[i].beZimo}</small>
+            ${T[i].length ? `<div class="stamps">${T[i].map(t => `<span class="stamp ${t.cls}">${t.label}</span>`).join('')}</div>` : ''}</div>
+          <span class="score ${cls(st[i].score)}">${fmt(st[i].score)}</span></li>`).join('')}</ol>
+    </section>
+    <section class="card">
+      <h2 class="label">各將戰績</h2>
+      ${jiangs.map(j => { const hs = hands.filter(h => h.jiang === j.no); return `
+        <div class="jblock"><div class="jhead"><h3>第 ${j.no} 將</h3><span>${fRange(j.startedAt, j.endedAt)}・${hs.length} 局</span></div>
+        ${hs.length ? statsTable(stats(hs), P) : '<p class="hint">這一將還沒有紀錄。</p>'}</div>`; }).join('')}
+    </section>
+    <section class="card">
+      <h2 class="label">每局明細 <span>依時間排列</span></h2>
+      ${logList(hands, P, true)}
+    </section>
+  </main></div>
+  <main class="wrap" style="padding-top:0">
+    <section class="card">
+      <h2 class="label">分享戰報</h2>
+      <div class="share"><input id="shareLink" readonly value="${esc(link || '產生連結中…')}" aria-label="戰報連結"><button class="btn small jade" data-act="copy">複製連結</button></div>
+      <div class="row2">
+        ${navigator.share ? '<button class="btn small" data-act="nativeShare">傳給朋友（LINE 等）</button>' : ''}
+        ${window.html2canvas ? '<button class="btn small" data-act="image">存成圖片</button>' : ''}
+      </div>
+      <p class="hint">${mode === 'db'
+        ? '對方要能打開這個頁面才看得到：請先在頁面右上角的 Share 開放權限，對方也需要登入 claude.ai。打開後會直接看到這場戰報，而且會即時更新。'
+        : '連結裡就帶著這場的所有紀錄，對方不用登入、不用安裝就能看。這是按下當下的內容，之後再記的局不會自動更新，要再分享一次。'}</p>
+    </section>
+    ${shared ? `<div class="foot"><button class="btn" data-act="import">存到我的牌局紀錄</button></div>` : ''}
+    ${canWrite && !shared ? `<div class="foot">
+      ${settled ? '<button class="btn" data-act="reopen">重新開啟這場，繼續記錄</button>' : ''}
+      <button class="btn warn ${armed === 'delete' ? 'armed' : ''}" data-act="deleteGame">${armed === 'delete' ? '再按一次：永久刪除這場所有紀錄' : '刪除這場紀錄'}</button>
+    </div>` : ''}
+  </main>`;
+  if (!link){
+    const base = location.href.split('#')[0];
+    (shared ? Promise.resolve(route.code) : encodeGame(G)).then(code => { const el = $('#shareLink'); if (el) el.value = `${base}#r-${code}`; });
+  }
+}
+
+/* ---------- record sheet ---------- */
+function openSheet(){ rec = { w:null, l:undefined, tai:null }; renderSheet(); $('#sheetWrap').hidden = false; $('#sheet').scrollTop = 0; }
+function closeSheet(){ $('#sheetWrap').hidden = true; rec = null; }
+function renderSheet(){
+  const G = current(); if (!G){ closeSheet(); return; }
+  const { g, cur, hands } = G, d = cur.dealer, P = g.players, noW = rec.w === null;
+  const no = hands.filter(h => h.jiang === cur.jiang).length + 1;
+  $('#sheet').innerHTML = `
+  <div class="sheet-head"><h2 id="sheetTitle">第 ${cur.jiang} 將・第 <span class="num">${no}</span> 局</h2>
+    <button class="icon-btn" data-act="close" aria-label="關閉">✕</button></div>
+  <div class="step"><h3><i>1</i>誰胡牌？</h3>
+    <div class="grid2">${P.map((p,i) => `<button class="pick ${rec.w === i ? 'on' : ''}" data-act="w" data-i="${i}">${esc(p)}${i === d ? '<small>莊家</small>' : ''}</button>`).join('')}</div></div>
+  <div class="step ${noW ? 'dim' : ''}"><h3><i>2</i>自摸，還是誰放槍？</h3>
+    <div class="grid2">
+      <button class="pick ${rec.l === null ? 'on' : ''}" data-act="l" data-i="z" ${noW ? 'disabled' : ''}>自摸<small>其他三家都要付</small></button>
+      ${P.map((p,i) => i === rec.w ? '' : `<button class="pick lose ${rec.l === i ? 'on' : ''}" data-act="l" data-i="${i}" ${noW ? 'disabled' : ''}>${esc(p)} 放槍</button>`).join('')}
+    </div></div>
+  <div class="step ${rec.l === undefined ? 'dim' : ''}"><h3><i>3</i>幾台？</h3>
+    ${g.dealerOn ? `<p class="hint">只選牌型台數。莊家 ${esc(P[d])} 有參與時，會自動多算 ${cur.extra} 台（莊家 1 台${cur.streak ? `＋連 ${cur.streak} 拉 ${cur.streak} 共 ${2 * cur.streak} 台` : ''}）。</p>` : ''}
+    <div class="tai-grid">${Array.from({ length:14 }, (_,t) => `<button class="tai ${rec.tai === t ? 'on' : ''}" data-act="tai" data-t="${t}" aria-label="${t} 台"><b>${t}</b><small>台</small></button>`).join('')}</div>
+    <label class="tai-other">其他台數 <input id="taiInput" type="number" inputmode="numeric" min="0" max="99" placeholder="14 以上" value="${rec.tai != null && rec.tai > 13 ? rec.tai : ''}"></label>
+  </div>
+  <div class="preview" id="preview"></div>
+  <div class="sheet-actions"><button class="btn ghost" data-act="close">取消</button><button class="btn primary" id="confirmBtn" data-act="confirm">記錄這一局</button></div>`;
+  updatePreview();
+}
+function updatePreview(){
+  const ok = rec.w !== null && rec.l !== undefined && rec.tai != null;
+  $('#confirmBtn').disabled = !ok;
+  if (!ok){ $('#preview').innerHTML = '<p class="hint">選好誰胡、自摸或放槍、幾台之後，這裡會先算出每個人的輸贏，確認無誤再記錄。</p>'; return; }
+  const { g, cur } = current(), P = g.players;
+  const { deltas, lines } = settleRaw(g, cur.dealer, cur.extra, rec.w, rec.l, rec.tai);
+  $('#preview').innerHTML = `<h3>這一局怎麼算</h3>
+    <ul>${lines.map(x => `<li><span>${esc(P[x.p])} 付給 ${esc(P[rec.w])}</span>
+      <span class="calc">${g.base} + ${x.t} 台 × ${g.tai}${x.extra ? `<em>含莊家 ${x.extra} 台</em>` : ''}</span><b>${x.amt.toLocaleString('zh-TW')}</b></li>`).join('')}</ul>
+    <div class="deltas">${deltas.map((v,i) => `<span class="${cls(v)}">${esc(P[i])} ${fmt(v)}</span>`).join('')}</div>`;
+}
+
+/* ================= events ================= */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
+  const a = el.dataset.act, gid = route.id;
+  try {
+    if (a === 'preset'){ draft.base = +el.dataset.b; draft.tai = +el.dataset.t; draft.custom = false; renderSetup(); }
+    else if (a === 'custom'){ draft.custom = true; renderSetup(); $('#cb').focus(); }
+    else if (a === 'startDealer'){ draft.startDealer = +el.dataset.i; $('#dealerChips').innerHTML = dealerChips(); }
+    else if (a === 'start'){ el.disabled = true; await startGame(); }
+    else if (a === 'demo'){ el.disabled = true; await createDemo(); }
+    else if (a === 'open') openSheet();
+    else if (a === 'close') closeSheet();
+    else if (a === 'w'){ rec.w = +el.dataset.i; if (rec.l === rec.w) rec.l = undefined; renderSheet(); }
+    else if (a === 'l'){ rec.l = el.dataset.i === 'z' ? null : +el.dataset.i; renderSheet(); }
+    else if (a === 'tai'){ rec.tai = +el.dataset.t; renderSheet(); }
+    else if (a === 'confirm'){
+      const G = current(), r = rec, who = G.g.players[r.w];
+      closeSheet(); justWon = r.w;
+      await addEvent(gid, { type:'win', w:r.w, l:r.l, tai:r.tai });
+      toast(`已記錄：${who} ${r.l === null ? '自摸' : '胡牌'}`);
+    }
+    else if (a === 'draw'){ await addEvent(gid, { type:'draw' }); toast('流局，莊家連莊'); }
+    else if (a === 'undo'){
+      const evs = events[gid] || [], last = evs[evs.length - 1]; if (!last) return;
+      await removeEvent(gid, last);
+      toast(last.type === 'jiang' ? '已取消開新的一將' : `已復原 ${fTime(last.ts)} 那一局`);
+    }
+    else if (a === 'newJiang'){
+      const G = current();
+      await addEvent(gid, { type:'jiang', startDealer: G.g.startDealer || 0 });
+      scope = 'all'; toast(`第 ${G.cur.jiang + 1} 將開始，莊家回到 ${G.g.players[G.g.startDealer || 0]}`);
+    }
+    else if (a === 'settle'){
+      if (armed !== 'settle') return arm('settle');
+      disarm(); viewMode = 'report';
+      await patchGame(gid, { status:'settled', endedAt: Date.now() });
+      toast('已結算，以下是這場的戰果報告');
+    }
+    else if (a === 'reopen'){ viewMode = 'live'; await patchGame(gid, { status:'playing', endedAt:null }); toast('已重新開啟，可以繼續記錄'); }
+    else if (a === 'deleteGame'){
+      if (armed !== 'delete') return arm('delete');
+      disarm(); el.disabled = true;
+      await deleteGame(gid); go(''); toast('已刪除這場紀錄');
+    }
+    else if (a === 'viewReport'){ viewMode = 'report'; render(); window.scrollTo(0, 0); }
+    else if (a === 'viewLive'){ viewMode = 'live'; render(); window.scrollTo(0, 0); }
+    else if (a === 'tab'){ tab = el.dataset.t; render(); }
+    else if (a === 'scope'){ scope = el.dataset.s === 'all' ? 'all' : +el.dataset.s; render(); }
+    else if (a === 'nativeShare'){
+      const url = $('#shareLink').value; if (!url.startsWith('http')) return toast('連結還在產生，請稍等一下');
+      navigator.share({ title:'麻將戰報', text:'這場麻將的戰果報告', url }).catch(() => {});
+    }
+    else if (a === 'image') await saveImage(el);
+    else if (a === 'import'){ el.disabled = true; await importShared(); }
+    else if (a === 'copy'){
+      const input = $('#shareLink');
+      navigator.clipboard.writeText(input.value).then(() => toast('已複製戰報連結'), () => { input.select(); toast('請長按連結手動複製'); });
+    }
+  } catch(err){ /* write() already told the viewer */ }
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.classList.contains('pname')){ draft.players[+t.dataset.i] = t.value; $('#dealerChips').innerHTML = dealerChips(); }
+  else if (t.id === 'cb' || t.id === 'ct'){
+    const v = Math.max(0, parseInt(t.value, 10) || 0);
+    if (t.id === 'cb') draft.base = v; else draft.tai = v;
+    $('#example').innerHTML = exampleText();
+  }
+  else if (t.id === 'taiInput'){
+    const v = parseInt(t.value, 10);
+    rec.tai = isNaN(v) ? null : Math.max(0, v);
+    document.querySelectorAll('.tai').forEach(b => b.classList.toggle('on', +b.dataset.t === rec.tai));
+    updatePreview();
+  }
+});
+document.addEventListener('change', e => { if (e.target.id === 'dealerOn') draft.dealerOn = e.target.checked; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && rec) closeSheet(); });
+
+window.addEventListener("load", () => { if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); });
+boot();
+</script>
+
+</html>
