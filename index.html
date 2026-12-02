@@ -278,6 +278,18 @@ td.who{font-family:var(--f-body);font-weight:700}
 .deltas{display:flex;flex-wrap:wrap;gap:6px 14px;border-top:1px dashed var(--line);padding-top:8px;font-size:.88rem;font-family:var(--f-num)}
 .sheet-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px;position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom,0px));background:var(--surface);padding-block:10px 0}
 
+/* voice */
+.rec-row{display:grid;grid-template-columns:1fr auto;gap:10px}
+.btn.mic{background:var(--jade);border-color:var(--jade);color:var(--jade-ink);font-weight:700;padding-inline:18px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.btn.mic svg{width:22px;height:22px}
+.listen{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.pulse{width:84px;height:84px;border-radius:50%;background:var(--lacquer);color:#fff;display:grid;place-items:center;animation:micPulse 1.4s infinite}
+.pulse svg{width:38px;height:38px}
+@keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(196,35,43,.45)}70%{box-shadow:0 0 0 22px rgba(196,35,43,0)}100%{box-shadow:0 0 0 0 rgba(196,35,43,0)}}
+.heard{margin:0;font-size:1.15rem;font-weight:700;min-height:1.6em;overflow-wrap:anywhere}
+.examples{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px;font-size:.88rem;color:var(--muted);text-align:center}
+.examples b{color:var(--fg)}
+.heard-box{background:var(--gold-soft);color:var(--gold-ink);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;font-size:.9rem;overflow-wrap:anywhere}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:.9rem;z-index:60;max-width:calc(100% - 32px);text-align:center}
 @media (max-width:380px){.pscore{font-size:1.5rem}.tai-grid{gap:8px 4px}}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
@@ -780,7 +792,10 @@ function renderLive(G){
   <main class="wrap">
     ${circleDone ? `<div class="banner"><span>第 ${cur.jiang} 將已經打完北風北。</span><button class="btn small jade" data-act="newJiang">開始第 ${cur.jiang + 1} 將</button></div>` : ''}
     <div class="actions">
-      <button class="btn primary big" data-act="open"><span class="glyph">胡</span>記一局</button>
+      <div class="rec-row">
+        <button class="btn primary big" data-act="open"><span class="glyph">胡</span>記一局</button>
+        ${SR ? `<button class="btn big mic" data-act="voice" aria-label="用講的記一局">${MIC_SVG}<span>用講的</span></button>` : ''}
+      </div>
       <div class="row2">
         <button class="btn" data-act="draw">流局（莊家連莊）</button>
         <button class="btn" data-act="undo" ${G.evs.length ? '' : 'disabled'}>復原上一步</button>
@@ -866,15 +881,17 @@ function renderReport(G, shared = false){
 }
 
 /* ---------- record sheet ---------- */
-function openSheet(){ rec = { w:null, l:undefined, tai:null }; renderSheet(); $('#sheetWrap').hidden = false; $('#sheet').scrollTop = 0; }
-function closeSheet(){ $('#sheetWrap').hidden = true; rec = null; }
+function openSheet(){ stopVoice(); rec = { w:null, l:undefined, tai:null }; renderSheet(); $('#sheetWrap').hidden = false; $('#sheet').scrollTop = 0; }
+function closeSheet(){ stopVoice(); $('#sheetWrap').hidden = true; rec = null; }
 function renderSheet(){
   const G = current(); if (!G){ closeSheet(); return; }
   const { g, cur, hands } = G, d = cur.dealer, P = g.players, noW = rec.w === null;
   const no = hands.filter(h => h.jiang === cur.jiang).length + 1;
+  const missing = rec.heard ? [noW && '誰胡牌', rec.l === undefined && '自摸或誰放槍', rec.tai == null && '台數'].filter(Boolean) : [];
   $('#sheet').innerHTML = `
   <div class="sheet-head"><h2 id="sheetTitle">第 ${cur.jiang} 將・第 <span class="num">${no}</span> 局</h2>
     <button class="icon-btn" data-act="close" aria-label="關閉">✕</button></div>
+  ${rec.heard ? `<div class="heard-box"><b>聽到：「${esc(rec.heard)}」</b><br>${missing.length ? `沒聽出${missing.join('、')}，請在下面點選補上。` : '已經幫你填好，確認沒錯就按「記錄這一局」。'}</div>` : ''}
   <div class="step"><h3><i>1</i>誰胡牌？</h3>
     <div class="grid2">${P.map((p,i) => `<button class="pick ${rec.w === i ? 'on' : ''}" data-act="w" data-i="${i}">${esc(p)}${i === d ? '<small>莊家</small>' : ''}</button>`).join('')}</div></div>
   <div class="step ${noW ? 'dim' : ''}"><h3><i>2</i>自摸，還是誰放槍？</h3>
@@ -903,6 +920,148 @@ function updatePreview(){
     <div class="deltas">${deltas.map((v,i) => `<span class="${cls(v)}">${esc(P[i])} ${fmt(v)}</span>`).join('')}</div>`;
 }
 
+/* ================= voice input ================= */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>';
+let voice = null;
+
+const CN_DIGIT = { 零:0, 〇:0, 一:1, 二:2, 兩:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9 };
+function cnNum(s){
+  if (/^\d+$/.test(s)) return +s;
+  let n = 0, cur = 0;
+  for (const ch of s){ if (ch === '十'){ n += (cur || 1) * 10; cur = 0; } else if (ch in CN_DIGIT) cur = CN_DIGIT[ch]; else return NaN; }
+  return n + cur;
+}
+/* 找名字：先找完全相同；找不到就容許一個字聽錯（例如 小華 → 小花） */
+function findName(t, name){
+  const exact = t.indexOf(name);
+  if (exact >= 0) return { pos:exact, len:name.length, q:2 };
+  if (name.length < 2) return null;
+  let best = null;
+  for (let p = 0; p + name.length <= t.length; p++){
+    let hit = 0;
+    for (let k = 0; k < name.length; k++) if (t[p + k] === name[k]) hit++;
+    if (hit >= name.length - 1 && hit > 0 && (!best || hit > best.hit)) best = { pos:p, len:name.length, q:1, hit };
+  }
+  return best;
+}
+function parseVoice(raw, G){
+  const P = G.g.players, d = G.cur.dealer;
+  const t = raw.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/\s+/g, '').replace(/[，。、！？,.!?]/g, '|');
+  const base = { text:raw.trim(), score:0, kind:'none' };
+  if (/復原|取消上一|刪掉上一|刪除上一|撤銷|上一局記錯/.test(t)) return { ...base, kind:'undo', score:10 };
+  if (/流局|荒莊|黃莊|流掉/.test(t)) return { ...base, kind:'draw', score:10 };
+  if (/下一將|新的一將|開新將|換將/.test(t)) return { ...base, kind:'jiang', score:10 };
+
+  // 找出提到的玩家（名字或座位：東家、南家、西家、北家、莊家）
+  const cands = [];
+  P.forEach((name, i) => { const m = findName(t, name); if (m) cands.push({ i, pos:m.pos, end:m.pos + m.len, q:m.q }); });
+  const seatRe = /([東南西北])家|莊家/g; let m;
+  while ((m = seatRe.exec(t))){ const i = m[0] === '莊家' ? d : (d + WINDS.indexOf(m[1])) % 4; cands.push({ i, pos:m.index, end:m.index + m[0].length, q:2 }); }
+  cands.sort((a,b) => b.q - a.q);
+  const ments = [];
+  cands.forEach(c => { if (!ments.some(x => x.i === c.i || (c.pos < x.end && x.pos < c.end))) ments.push(c); });
+  ments.sort((a,b) => a.pos - b.pos);
+
+  const zm = t.search(/自摸|自莫|字摸|自磨|子摸/);
+  const dl = t.search(/放槍|放炮|放砲|放鎗|放搶|放強|放嗆|點炮|點槍/);
+  const hu = t.search(/胡|湖|糊|壺|狐|和了/);
+  const before = idx => { const c = ments.filter(x => x.end <= idx); return c.length ? c[c.length - 1] : null; };
+  let w = null, l;
+  if (zm >= 0){ const b = before(zm) || ments[0]; if (b){ w = b.i; l = null; } }
+  else if (dl >= 0){
+    const loser = before(dl), gei = t.indexOf('給', dl);
+    let winner = gei >= 0 ? ments.find(x => x.pos > gei) : null;
+    if (!winner && hu >= 0) winner = before(hu);
+    if (!winner || (loser && winner.i === loser.i)) winner = ments.find(x => !loser || x.i !== loser.i) || null;
+    if (winner) w = winner.i;
+    if (loser && loser.i !== w) l = loser.i;
+  }
+  else if (hu >= 0){ const b = before(hu) || ments[0]; if (b){ w = b.i; const a = ments.find(x => x.pos > hu && x.i !== w); if (a) l = a.i; } }
+  else if (ments.length){ w = ments[0].i; const a = ments.find(x => x.i !== w); if (a) l = a.i; }
+
+  let tai = null;
+  const tm = t.match(/(\d+|[零〇一二兩三四五六七八九十]+)(台|臺|抬|胎|太|泰)/);
+  if (tm){ const v = cnNum(tm[1]); if (!isNaN(v) && v < 100) tai = v; }
+  else if (/屁胡|平胡|雞胡/.test(t)) tai = 0;
+
+  if (w === null) return { ...base, score: tai != null ? 1 : 0 };
+  return { ...base, kind:'win', w, l, tai, score: 3 + (l !== undefined ? 2 : 0) + (tai != null ? 1 : 0) + ments.reduce((s,x) => s + x.q, 0) / 10 };
+}
+
+function stopVoice(){ if (voice){ voice.cancelled = true; try { voice.rec.abort(); } catch(e){} voice = null; } }
+function startVoice(){
+  if (!SR){ toast('這個瀏覽器不支援語音輸入，請改用 Safari 或 Chrome 打開'); return; }
+  stopVoice(); rec = null;
+  const r = new SR();
+  r.lang = 'zh-TW'; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+  const v = voice = { rec:r, text:'', alts:[], phase:'listening' };
+  r.onresult = e => {
+    let text = '';
+    for (let i = 0; i < e.results.length; i++){
+      const res = e.results[i]; text += res[0].transcript;
+      if (res.isFinal){ v.alts = []; for (let k = 0; k < res.length; k++) v.alts.push(res[k].transcript); }
+    }
+    v.text = text;
+    const el = $('#voiceText'); if (el) el.textContent = text || '正在聽…';
+  };
+  r.onerror = e => { v.err = e.error; };
+  r.onend = () => { if (voice === v && !v.cancelled) finishVoice(); };
+  try { r.start(); } catch(e){ voice = null; toast('麥克風無法啟動，請改用手動記錄'); return; }
+  renderVoice(); $('#sheetWrap').hidden = false;
+}
+function finishVoice(){
+  const v = voice, texts = v.alts.length ? v.alts : (v.text ? [v.text] : []);
+  if (!texts.length){
+    v.phase = 'error';
+    v.msg = (v.err === 'not-allowed' || v.err === 'service-not-allowed')
+      ? '麥克風沒有開放權限。請到手機設定允許瀏覽器使用麥克風，或改用手動記錄。'
+      : '沒有聽到內容。請拿近手機，按下後再說一次。';
+    return renderVoice();
+  }
+  const G = current(); if (!G){ closeSheet(); return; }
+  let best = null;
+  texts.forEach(tx => { const p = parseVoice(tx, G); if (!best || p.score > best.score) best = p; });
+  if (best.kind === 'win'){
+    voice = null;
+    rec = { w:best.w, l:best.l, tai:best.tai, heard:best.text };
+    renderSheet(); $('#sheet').scrollTop = 0;
+    return;
+  }
+  if (best.kind === 'none'){
+    v.phase = 'error'; v.text = best.text;
+    v.msg = '聽不出是誰胡牌。可以照下面的說法再講一次，或改用手動記錄。';
+    return renderVoice();
+  }
+  v.phase = 'confirm'; v.pending = best.kind; v.text = best.text;
+  renderVoice();
+}
+function renderVoice(){
+  const v = voice, G = current(); if (!v || !G) return;
+  const P = G.g.players, ask = { draw:'要記一筆流局嗎？莊家會連莊。', undo:'要刪掉上一筆紀錄嗎？', jiang:`要開始第 ${G.cur.jiang + 1} 將嗎？` };
+  const examples = `<ul class="examples">
+    <li><b>${esc(P[0])}胡，${esc(P[1])}放槍，三台</b></li>
+    <li><b>${esc(P[2])}自摸五台</b></li>
+    <li><b>${esc(P[1])}放槍給${esc(P[3])}，兩台</b></li>
+    <li><b>流局</b>・<b>復原</b>・<b>下一將</b></li>
+    <li>名字容易聽錯時，也可以說「莊家」「東家」「南家」「西家」「北家」</li></ul>`;
+  let body = '';
+  if (v.phase === 'listening') body = `
+    <div class="listen"><div class="pulse">${MIC_SVG}</div>
+      <p class="heard" id="voiceText">${esc(v.text) || '正在聽…'}</p>
+      <p class="hint">請說出這一局的結果，例如：</p>${examples}</div>
+    <div class="sheet-actions"><button class="btn ghost" data-act="close">取消</button><button class="btn jade" data-act="voiceStop">說完了</button></div>`;
+  else if (v.phase === 'confirm') body = `
+    <div class="heard-box"><b>聽到：「${esc(v.text)}」</b></div>
+    <p class="heard" style="text-align:center">${ask[v.pending]}</p>
+    <div class="sheet-actions"><button class="btn ghost" data-act="close">取消</button><button class="btn primary" data-act="voiceDo">確認</button></div>`;
+  else body = `
+    ${v.text ? `<div class="heard-box"><b>聽到：「${esc(v.text)}」</b></div>` : ''}
+    <p class="hint" style="font-size:.95rem;color:var(--fg)">${v.msg}</p>${examples}
+    <div class="sheet-actions"><button class="btn ghost" data-act="open">改用手動</button><button class="btn jade" data-act="voice">再說一次</button></div>`;
+  $('#sheet').innerHTML = `<div class="sheet-head"><h2 id="sheetTitle">用講的記錄</h2><button class="icon-btn" data-act="close" aria-label="關閉">✕</button></div>${body}`;
+}
+
 /* ================= events ================= */
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
@@ -914,6 +1073,15 @@ document.addEventListener('click', async e => {
     else if (a === 'start'){ el.disabled = true; await startGame(); }
     else if (a === 'demo'){ el.disabled = true; await createDemo(); }
     else if (a === 'open') openSheet();
+    else if (a === 'voice') startVoice();
+    else if (a === 'voiceStop'){ if (voice) try { voice.rec.stop(); } catch(e){} }
+    else if (a === 'voiceDo'){
+      const kind = voice && voice.pending, G = current(); closeSheet();
+      if (!kind || !G) return;
+      if (kind === 'draw'){ await addEvent(gid, { type:'draw' }); toast('流局，莊家連莊'); }
+      else if (kind === 'jiang'){ await addEvent(gid, { type:'jiang', startDealer: G.g.startDealer || 0 }); scope = 'all'; toast(`第 ${G.cur.jiang + 1} 將開始`); }
+      else if (kind === 'undo'){ const last = G.evs[G.evs.length - 1]; if (!last) return toast('沒有可以刪除的紀錄'); await removeEvent(gid, last); toast('已刪除上一筆紀錄'); }
+    }
     else if (a === 'close') closeSheet();
     else if (a === 'w'){ rec.w = +el.dataset.i; if (rec.l === rec.w) rec.l = undefined; renderSheet(); }
     else if (a === 'l'){ rec.l = el.dataset.i === 'z' ? null : +el.dataset.i; renderSheet(); }
